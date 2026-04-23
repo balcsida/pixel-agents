@@ -65,6 +65,8 @@ interface ExtensionMessageState {
   alwaysShowLabels: boolean;
   hooksEnabled: boolean;
   setHooksEnabled: (v: boolean) => void;
+  tabnineHooksEnabled: boolean;
+  setTabnineHooksEnabled: (v: boolean) => void;
   hooksInfoShown: boolean;
 }
 
@@ -102,6 +104,7 @@ export function useExtensionMessages(
   const [watchAllSessions, setWatchAllSessions] = useState(false);
   const [alwaysShowLabels, setAlwaysShowLabels] = useState(false);
   const [hooksEnabled, setHooksEnabled] = useState(true);
+  const [tabnineHooksEnabled, setTabnineHooksEnabled] = useState(false);
   const [hooksInfoShown, setHooksInfoShown] = useState(true);
 
   // Track whether initial layout has been loaded (ref to avoid re-render)
@@ -466,6 +469,9 @@ export function useExtensionMessages(
         if (typeof msg.hooksEnabled === 'boolean') {
           setHooksEnabled(msg.hooksEnabled as boolean);
         }
+        if (typeof msg.tabnineHooksEnabled === 'boolean') {
+          setTabnineHooksEnabled(msg.tabnineHooksEnabled as boolean);
+        }
         if (typeof msg.hooksInfoShown === 'boolean') {
           setHooksInfoShown(msg.hooksInfoShown as boolean);
         }
@@ -533,6 +539,8 @@ export function useExtensionMessages(
     alwaysShowLabels,
     hooksEnabled,
     setHooksEnabled,
+    tabnineHooksEnabled,
+    setTabnineHooksEnabled,
     hooksInfoShown,
   };
 }

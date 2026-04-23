@@ -70,6 +70,8 @@ function App() {
     alwaysShowLabels,
     hooksEnabled,
     setHooksEnabled,
+    tabnineHooksEnabled,
+    setTabnineHooksEnabled,
     hooksInfoShown,
   } = useExtensionMessages(getOfficeState, editor.setLastSavedLayout, isEditDirty);
 
@@ -360,6 +362,12 @@ function App() {
           const newVal = !hooksEnabled;
           setHooksEnabled(newVal);
           vscode.postMessage({ type: 'setHooksEnabled', enabled: newVal });
+        }}
+        tabnineHooksEnabled={tabnineHooksEnabled}
+        onToggleTabnineHooksEnabled={() => {
+          const newVal = !tabnineHooksEnabled;
+          setTabnineHooksEnabled(newVal);
+          vscode.postMessage({ type: 'setTabnineHooksEnabled', enabled: newVal });
         }}
       />
 

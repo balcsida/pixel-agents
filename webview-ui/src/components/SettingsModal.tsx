@@ -19,6 +19,8 @@ interface SettingsModalProps {
   onToggleWatchAllSessions: () => void;
   hooksEnabled: boolean;
   onToggleHooksEnabled: () => void;
+  tabnineHooksEnabled: boolean;
+  onToggleTabnineHooksEnabled: () => void;
 }
 
 export function SettingsModal({
@@ -33,6 +35,8 @@ export function SettingsModal({
   onToggleWatchAllSessions,
   hooksEnabled,
   onToggleHooksEnabled,
+  tabnineHooksEnabled,
+  onToggleTabnineHooksEnabled,
 }: SettingsModalProps) {
   const [soundLocal, setSoundLocal] = useState(isSoundEnabled);
 
@@ -104,9 +108,14 @@ export function SettingsModal({
         onChange={onToggleWatchAllSessions}
       />
       <Checkbox
-        label="Instant Detection (Hooks)"
+        label="Instant Detection (Hooks): Claude Code"
         checked={hooksEnabled}
         onChange={onToggleHooksEnabled}
+      />
+      <Checkbox
+        label="Instant Detection (Hooks): Tabnine CLI"
+        checked={tabnineHooksEnabled}
+        onChange={onToggleTabnineHooksEnabled}
       />
       <Checkbox
         label="Always Show Labels"
