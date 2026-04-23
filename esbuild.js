@@ -28,28 +28,53 @@ function copyAssets() {
 
 /**
  * Bundle hook scripts (TypeScript) to dist/hooks via esbuild.
- * Produces a self-contained CJS file with shebang for Claude Code to execute.
+ * Produces self-contained CJS files with shebangs for the host CLI to execute.
  */
 function buildHooks() {
-  const entry = path.join(
-    __dirname,
-    'server',
-    'src',
-    'providers',
-    'file',
-    'hooks',
-    'claude-hook.ts',
-  );
-  if (!fs.existsSync(entry)) return;
-  require('esbuild').buildSync({
-    entryPoints: [entry],
-    bundle: true,
-    platform: 'node',
-    target: 'node18',
-    format: 'cjs',
-    outdir: path.join(__dirname, 'dist', 'hooks'),
-    banner: { js: '#!/usr/bin/env node' },
-  });
+  const HOOK_ENTRIES = [
+    {
+      in: path.join(
+        __dirname,
+        'server',
+        'src',
+        'providers',
+        'hook',
+        'claude',
+        'hooks',
+        'claude-hook.ts',
+      ),
+      out: 'claude-hook.js',
+    },
+    {
+      in: path.join(
+        __dirname,
+        'server',
+        'src',
+        'providers',
+        'hook',
+        'tabnine',
+        'hooks',
+        'tabnine-hook.ts',
+      ),
+      out: 'tabnine-hook.js',
+    },
+  ];
+  const outdir = path.join(__dirname, 'dist', 'hooks');
+  for (const entry of HOOK_ENTRIES) {
+    if (!fs.existsSync(entry.in)) {
+      console.warn(`ℹ️  hook entry not found: ${entry.in}`);
+      continue;
+    }
+    require('esbuild').buildSync({
+      entryPoints: { [entry.out.replace(/\.js$/, '')]: entry.in },
+      bundle: true,
+      platform: 'node',
+      target: 'node18',
+      format: 'cjs',
+      outdir,
+      banner: { js: '#!/usr/bin/env node' },
+    });
+  }
   console.log('✓ Built hooks/ → dist/hooks/');
 }
 
