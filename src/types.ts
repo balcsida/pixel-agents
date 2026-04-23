@@ -70,6 +70,8 @@ export interface PersistedAgent {
   projectDir: string;
   /** Workspace folder name (only set for multi-root workspaces) */
   folderName?: string;
+  /** CLI provider that owns this agent. Defaults to 'claude' when missing (old persisted data). */
+  providerId?: string;
 
   // -- Agent Teams --
   teamName?: string;
