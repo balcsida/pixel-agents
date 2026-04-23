@@ -73,6 +73,8 @@ function App() {
     tabnineHooksEnabled,
     setTabnineHooksEnabled,
     hooksInfoShown,
+    availableProviders,
+    lastUsedProvider,
   } = useExtensionMessages(getOfficeState, editor.setLastSavedLayout, isEditDirty);
 
   // Show migration notice once layout reset is detected
@@ -323,11 +325,16 @@ function App() {
 
       <BottomToolbar
         isEditMode={editor.isEditMode}
-        onOpenClaude={editor.handleOpenClaude}
+        onSelectProvider={(providerId) => {
+          vscode.postMessage({ type: 'openAgent', provider: providerId });
+          vscode.postMessage({ type: 'setLastUsedProvider', provider: providerId });
+        }}
         onToggleEditMode={editor.handleToggleEditMode}
         isSettingsOpen={isSettingsOpen}
         onToggleSettings={() => setIsSettingsOpen((v) => !v)}
         workspaceFolders={workspaceFolders}
+        availableProviders={availableProviders}
+        lastUsedProvider={lastUsedProvider}
       />
 
       <VersionIndicator

@@ -1,3 +1,4 @@
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -48,7 +49,7 @@ import {
   sendFloorTilesToWebview,
   sendWallTilesToWebview,
 } from './assetLoader.js';
-import { readConfig, writeConfig } from './configPersistence.js';
+import { readConfig, setLastUsedProvider, writeConfig } from './configPersistence.js';
 import {
   GLOBAL_KEY_ALWAYS_SHOW_LABELS,
   GLOBAL_KEY_HOOKS_ENABLED,
@@ -325,6 +326,17 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
       });
   }
 
+  private detectAvailableProviders(): string[] {
+    const available: string[] = ['claude']; // Claude always available — users may install binary later
+    try {
+      const result = spawnSync('tabnine', ['--version'], { timeout: 2000 });
+      if (result.status === 0) available.push('tabnine');
+    } catch {
+      /* tabnine not on PATH */
+    }
+    return available;
+  }
+
   /** Remove all teammates of a lead agent */
   /** Remove a single teammate agent (used by both hook callback and team config polling). */
   private removeTeammate(teammateAgentId: number, source: string): void {
@@ -505,6 +517,8 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
           uninstallTabnineHooks();
           console.log('[Pixel Agents] Tabnine hooks disabled by user');
         }
+      } else if (message.type === 'setLastUsedProvider') {
+        setLastUsedProvider(message.provider as string);
       } else if (message.type === 'setHooksInfoShown') {
         this.context.globalState.update(GLOBAL_KEY_HOOKS_INFO_SHOWN, true);
       } else if (message.type === 'setWatchAllSessions') {
@@ -594,6 +608,7 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
           false,
         );
         const config = readConfig();
+        const availableProviders = this.detectAvailableProviders();
         this.webview?.postMessage({
           type: 'settingsLoaded',
           soundEnabled,
@@ -605,6 +620,8 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
           tabnineHooksEnabled: this.tabnineHooksEnabled.current,
           hooksInfoShown,
           externalAssetDirectories: config.externalAssetDirectories,
+          availableProviders,
+          lastUsedProvider: config.lastUsedProvider ?? 'claude',
         });
 
         // Send workspace folders to webview (only when multi-root)

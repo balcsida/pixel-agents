@@ -68,6 +68,8 @@ interface ExtensionMessageState {
   tabnineHooksEnabled: boolean;
   setTabnineHooksEnabled: (v: boolean) => void;
   hooksInfoShown: boolean;
+  availableProviders: string[];
+  lastUsedProvider: string;
 }
 
 function saveAgentSeats(os: OfficeState): void {
@@ -106,6 +108,8 @@ export function useExtensionMessages(
   const [hooksEnabled, setHooksEnabled] = useState(true);
   const [tabnineHooksEnabled, setTabnineHooksEnabled] = useState(false);
   const [hooksInfoShown, setHooksInfoShown] = useState(true);
+  const [availableProviders, setAvailableProviders] = useState<string[]>(['claude']);
+  const [lastUsedProvider, setLastUsedProvider] = useState<string>('claude');
 
   // Track whether initial layout has been loaded (ref to avoid re-render)
   const layoutReadyRef = useRef(false);
@@ -478,6 +482,12 @@ export function useExtensionMessages(
         if (Array.isArray(msg.externalAssetDirectories)) {
           setExternalAssetDirectories(msg.externalAssetDirectories as string[]);
         }
+        if (Array.isArray(msg.availableProviders)) {
+          setAvailableProviders(msg.availableProviders as string[]);
+        }
+        if (typeof msg.lastUsedProvider === 'string') {
+          setLastUsedProvider(msg.lastUsedProvider as string);
+        }
         if (typeof msg.lastSeenVersion === 'string') {
           setLastSeenVersion(msg.lastSeenVersion as string);
         }
@@ -542,5 +552,7 @@ export function useExtensionMessages(
     tabnineHooksEnabled,
     setTabnineHooksEnabled,
     hooksInfoShown,
+    availableProviders,
+    lastUsedProvider,
   };
 }

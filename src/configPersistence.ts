@@ -6,6 +6,7 @@ import { CONFIG_FILE_NAME, LAYOUT_FILE_DIR } from './constants.js';
 
 interface PixelAgentsConfig {
   externalAssetDirectories: string[];
+  lastUsedProvider?: string;
 }
 
 const DEFAULT_CONFIG: PixelAgentsConfig = {
@@ -26,11 +27,19 @@ export function readConfig(): PixelAgentsConfig {
       externalAssetDirectories: Array.isArray(parsed.externalAssetDirectories)
         ? parsed.externalAssetDirectories.filter((d): d is string => typeof d === 'string')
         : [],
+      lastUsedProvider:
+        typeof parsed.lastUsedProvider === 'string' ? parsed.lastUsedProvider : undefined,
     };
   } catch (err) {
     console.error('[Pixel Agents] Failed to read config file:', err);
     return { ...DEFAULT_CONFIG };
   }
+}
+
+export function setLastUsedProvider(providerId: string): void {
+  const cfg = readConfig();
+  cfg.lastUsedProvider = providerId;
+  writeConfig(cfg);
 }
 
 export function writeConfig(config: PixelAgentsConfig): void {
