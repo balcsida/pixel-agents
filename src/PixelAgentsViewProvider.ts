@@ -10,7 +10,16 @@ import {
   installHooks,
   uninstallHooks,
 } from '../server/src/providers/hook/claude/claudeHookInstaller.js';
-import { claudeProvider, copyHookScript, tabnineProvider } from '../server/src/providers/index.js';
+import {
+  installHooks as installTabnineHooks,
+  uninstallHooks as uninstallTabnineHooks,
+} from '../server/src/providers/hook/tabnine/tabnineHookInstaller.js';
+import {
+  claudeProvider,
+  copyHookScript,
+  copyTabnineHookScript,
+  tabnineProvider,
+} from '../server/src/providers/index.js';
 import { PixelAgentsServer } from '../server/src/server.js';
 import {
   bindPendingTabnineAgent,
@@ -46,6 +55,7 @@ import {
   GLOBAL_KEY_HOOKS_INFO_SHOWN,
   GLOBAL_KEY_LAST_SEEN_VERSION,
   GLOBAL_KEY_SOUND_ENABLED,
+  GLOBAL_KEY_TABNINE_HOOKS_ENABLED,
   GLOBAL_KEY_WATCH_ALL_SESSIONS,
   LAYOUT_REVISION_KEY,
   WORKSPACE_KEY_AGENT_SEATS,
@@ -94,6 +104,7 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
   watchAllSessions = { current: false };
   // Hooks enabled state (mutable ref for passing to scanners)
   hooksEnabled = { current: true };
+  tabnineHooksEnabled = { current: false };
   globalDismissedFiles = new Set<string>();
 
   // Bundled default layout (loaded from assets/default-layout.json)
@@ -298,6 +309,15 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
           installHooks();
           copyHookScript(this.context.extensionPath);
         }
+        const tabnineEnabled = this.context.globalState.get<boolean>(
+          GLOBAL_KEY_TABNINE_HOOKS_ENABLED,
+          false,
+        );
+        this.tabnineHooksEnabled.current = tabnineEnabled;
+        if (tabnineEnabled) {
+          installTabnineHooks();
+          copyTabnineHookScript(this.context.extensionPath);
+        }
         console.log(`[Pixel Agents] Server: ready on port ${config.port}`);
       })
       .catch((e) => {
@@ -473,6 +493,18 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
           uninstallHooks();
           console.log('[Pixel Agents] Hooks disabled by user');
         }
+      } else if (message.type === 'setTabnineHooksEnabled') {
+        const enabled = message.enabled as boolean;
+        this.context.globalState.update(GLOBAL_KEY_TABNINE_HOOKS_ENABLED, enabled);
+        this.tabnineHooksEnabled.current = enabled;
+        if (enabled) {
+          installTabnineHooks();
+          copyTabnineHookScript(this.context.extensionPath);
+          console.log('[Pixel Agents] Tabnine hooks enabled by user');
+        } else {
+          uninstallTabnineHooks();
+          console.log('[Pixel Agents] Tabnine hooks disabled by user');
+        }
       } else if (message.type === 'setHooksInfoShown') {
         this.context.globalState.update(GLOBAL_KEY_HOOKS_INFO_SHOWN, true);
       } else if (message.type === 'setWatchAllSessions') {
@@ -570,6 +602,7 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
           watchAllSessions,
           alwaysShowLabels,
           hooksEnabled,
+          tabnineHooksEnabled: this.tabnineHooksEnabled.current,
           hooksInfoShown,
           externalAssetDirectories: config.externalAssetDirectories,
         });
