@@ -13,3 +13,5 @@
 
 export { claudeProvider } from './hook/claude/claude.js';
 export { copyHookScript } from './hook/claude/claudeHookInstaller.js';
+export { tabnineProvider } from './hook/tabnine/tabnine.js';
+export { copyHookScript as copyTabnineHookScript } from './hook/tabnine/tabnineHookInstaller.js';

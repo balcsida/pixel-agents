@@ -1,7 +1,13 @@
 import * as path from 'path';
 
 import { BASH_COMMAND_DISPLAY_MAX_LENGTH } from '../../../constants.js';
-import type { AgentEvent } from '../../../provider.js';
+import type { AgentEvent, HookProvider } from '../../../provider.js';
+import { TABNINE_BINARY } from './constants.js';
+import {
+  areHooksInstalled as installerAreHooksInstalled,
+  installHooks as installerInstallHooks,
+  uninstallHooks as installerUninstallHooks,
+} from './tabnineHookInstaller.js';
 
 export function normalizeHookEvent(
   raw: Record<string, unknown>,
@@ -111,3 +117,45 @@ export function formatToolStatus(toolName: string, input?: unknown): string {
       return `Using ${toolName}`;
   }
 }
+
+// ── Installer wrappers: adapt sync signatures to async interface ──
+
+function installHooks(_serverUrl: string, _authToken: string): Promise<void> {
+  installerInstallHooks();
+  return Promise.resolve();
+}
+
+function uninstallHooks(): Promise<void> {
+  installerUninstallHooks();
+  return Promise.resolve();
+}
+
+function areHooksInstalled(): Promise<boolean> {
+  return Promise.resolve(installerAreHooksInstalled());
+}
+
+// ── The provider ──
+
+export const tabnineProvider: HookProvider = {
+  kind: 'hook',
+  id: 'tabnine',
+  displayName: 'Tabnine CLI',
+  requiresPreassignedSessionId: false,
+
+  normalizeHookEvent,
+
+  installHooks,
+  uninstallHooks,
+  areHooksInstalled,
+
+  formatToolStatus,
+  permissionExemptTools: new Set(),
+  subagentToolNames: new Set(),
+
+  // No getSessionDirs / sessionFilePattern / team — no transcript fallback, no teams.
+  buildLaunchCommand: (_sessionId, cwd) => ({
+    command: TABNINE_BINARY,
+    args: [],
+    env: { PWD: cwd },
+  }),
+};

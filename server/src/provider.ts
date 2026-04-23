@@ -37,6 +37,11 @@ export interface HookProvider {
   readonly id: string;
   readonly displayName: string;
 
+  /** If false, the extension does not pre-assign a session id at launch;
+   *  the provider learns it from the first SessionStart hook. Defaults to true
+   *  so existing providers (Claude) keep their behavior. */
+  readonly requiresPreassignedSessionId?: boolean;
+
   /** Normalize a raw hook event payload into an AgentEvent.
    *  Each CLI sends different JSON (Claude: snake_case, Copilot: camelCase, etc.)
    *  The provider translates to the common AgentEvent format.
