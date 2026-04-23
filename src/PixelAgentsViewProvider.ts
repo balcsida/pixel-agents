@@ -5,11 +5,12 @@ import * as vscode from 'vscode';
 
 import type { HookEvent } from '../server/src/hookEventHandler.js';
 import { HookEventHandler } from '../server/src/hookEventHandler.js';
+import type { HookProvider } from '../server/src/provider.js';
 import {
   installHooks,
   uninstallHooks,
 } from '../server/src/providers/hook/claude/claudeHookInstaller.js';
-import { claudeProvider, copyHookScript } from '../server/src/providers/index.js';
+import { claudeProvider, copyHookScript, tabnineProvider } from '../server/src/providers/index.js';
 import { PixelAgentsServer } from '../server/src/server.js';
 import {
   getProjectDirPath,
@@ -105,7 +106,7 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
   // Pixel Agents Server (hook event reception)
   private pixelAgentsServer: PixelAgentsServer | null = null;
   // ServerConfig is not stored as a field; use this.pixelAgentsServer?.getConfig() if needed.
-  private hookEventHandler: HookEventHandler | null = null;
+  private hookEventHandlers: Map<string, HookEventHandler> = new Map();
 
   constructor(private readonly context: vscode.ExtensionContext) {
     this.initHooks();
@@ -124,15 +125,6 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
   };
 
   private initHooks(): void {
-    this.hookEventHandler = new HookEventHandler(
-      this.agents,
-      this.waitingTimers,
-      this.permissionTimers,
-      () => this.webview,
-      claudeProvider,
-      this.watchAllSessions,
-    );
-
     // Register Claude's team provider (if present on the hook provider) with the file
     // watcher module + transcriptParser, plus the teammate removal callback.
     if (claudeProvider.team) {
@@ -141,35 +133,29 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
     setHookProvider(claudeProvider);
     setTeammateRemovalCallback((id) => this.removeTeammate(id, 'team-config'));
 
-    this.hookEventHandler.setLifecycleCallbacks({
-      onExternalSessionDetected: (sessionId, transcriptPath, cwd) => {
-        // Workspace filtering: only adopt if in a tracked project dir or Watch All Sessions is ON
-        const projectDir = transcriptPath ? path.dirname(transcriptPath) : cwd;
-        if (!isTrackedProjectDir(projectDir) && !this.watchAllSessions.current) {
-          return; // Not our workspace and Watch All is OFF, ignore
-        }
-        adoptExternalSessionFromHook(
-          sessionId,
-          transcriptPath,
-          cwd,
-          this.knownJsonlFiles,
-          this.nextAgentId,
-          this.agents,
-          this.fileWatchers,
-          this.pollingTimers,
-          this.waitingTimers,
-          this.permissionTimers,
-          this.webview,
-          this.persistAgents,
-          (agent) => this.registerAgentHook(agent),
-        );
-      },
-      onSessionClear: (agentId, newSessionId, newTranscriptPath) => {
-        if (newTranscriptPath) {
-          this.knownJsonlFiles.add(newTranscriptPath);
-          reassignAgentToFile(
-            agentId,
-            newTranscriptPath,
+    const providers: HookProvider[] = [claudeProvider, tabnineProvider];
+    for (const provider of providers) {
+      const handler = new HookEventHandler(
+        this.agents,
+        this.waitingTimers,
+        this.permissionTimers,
+        () => this.webview,
+        provider,
+        this.watchAllSessions,
+      );
+      handler.setLifecycleCallbacks({
+        onExternalSessionDetected: (sessionId, transcriptPath, cwd) => {
+          // Workspace filtering: only adopt if in a tracked project dir or Watch All Sessions is ON
+          const projectDir = transcriptPath ? path.dirname(transcriptPath) : cwd;
+          if (!isTrackedProjectDir(projectDir) && !this.watchAllSessions.current) {
+            return; // Not our workspace and Watch All is OFF, ignore
+          }
+          adoptExternalSessionFromHook(
+            sessionId,
+            transcriptPath,
+            cwd,
+            this.knownJsonlFiles,
+            this.nextAgentId,
             this.agents,
             this.fileWatchers,
             this.pollingTimers,
@@ -177,74 +163,97 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
             this.permissionTimers,
             this.webview,
             this.persistAgents,
+            (agent) => this.registerAgentHook(agent),
           );
-        }
-        // Update session mapping for future hook events
-        const agent = this.agents.get(agentId);
-        if (agent) {
-          this.unregisterAgentHook(agent);
-          agent.sessionId = newSessionId;
-          this.registerAgentHook(agent);
-        }
-      },
-      onSessionResume: (transcriptPath) => {
-        // Clear dismissals so --resume can re-adopt the file
-        dismissedJsonlFiles.delete(transcriptPath);
-        seededMtimes.delete(transcriptPath);
-        this.knownJsonlFiles.delete(transcriptPath);
-      },
-      onTeammateDetected: (parentAgentId, sessionId, _agentType) => {
-        const parentAgent = this.agents.get(parentAgentId);
-        if (!parentAgent) return;
-        scanForTeammateFiles(
-          parentAgent.projectDir,
-          sessionId,
-          parentAgentId,
-          this.nextAgentId,
-          this.agents,
-          this.fileWatchers,
-          this.pollingTimers,
-          this.waitingTimers,
-          this.permissionTimers,
-          this.webview,
-          this.persistAgents,
-          (agent) => this.registerAgentHook(agent),
-        );
-      },
-      onTeammateRemoved: (teammateAgentId) => {
-        this.removeTeammate(teammateAgentId, 'hooks');
-      },
-      onSessionEnd: (agentId) => {
-        const agent = this.agents.get(agentId);
-        if (!agent) return;
-        // Dismiss the file so heuristic scanners don't re-adopt it
-        seededMtimes.delete(agent.jsonlFile);
-        dismissedJsonlFiles.set(agent.jsonlFile, Date.now());
-        // If this is a team lead, remove its teammates
-        if (agent.isTeamLead) {
-          this.removeTeammates(agentId);
-        }
-        // External agents: remove immediately (no terminal to keep alive)
-        if (agent.isExternal) {
-          this.unregisterAgentHook(agent);
-          removeAgent(
-            agentId,
+        },
+        onSessionClear: (agentId, newSessionId, newTranscriptPath) => {
+          if (newTranscriptPath) {
+            this.knownJsonlFiles.add(newTranscriptPath);
+            reassignAgentToFile(
+              agentId,
+              newTranscriptPath,
+              this.agents,
+              this.fileWatchers,
+              this.pollingTimers,
+              this.waitingTimers,
+              this.permissionTimers,
+              this.webview,
+              this.persistAgents,
+            );
+          }
+          // Update session mapping for future hook events
+          const agent = this.agents.get(agentId);
+          if (agent) {
+            this.unregisterAgentHook(agent);
+            agent.sessionId = newSessionId;
+            this.registerAgentHook(agent);
+          }
+        },
+        onSessionResume: (transcriptPath) => {
+          // Clear dismissals so --resume can re-adopt the file
+          dismissedJsonlFiles.delete(transcriptPath);
+          seededMtimes.delete(transcriptPath);
+          this.knownJsonlFiles.delete(transcriptPath);
+        },
+        onTeammateDetected: (parentAgentId, sessionId, _agentType) => {
+          const parentAgent = this.agents.get(parentAgentId);
+          if (!parentAgent) return;
+          scanForTeammateFiles(
+            parentAgent.projectDir,
+            sessionId,
+            parentAgentId,
+            this.nextAgentId,
             this.agents,
             this.fileWatchers,
             this.pollingTimers,
             this.waitingTimers,
             this.permissionTimers,
-            this.jsonlPollTimers,
+            this.webview,
             this.persistAgents,
+            (agent) => this.registerAgentHook(agent),
           );
-          this.webview?.postMessage({ type: 'agentClosed', id: agentId });
-        }
-      },
-    });
+        },
+        onTeammateRemoved: (teammateAgentId) => {
+          this.removeTeammate(teammateAgentId, 'hooks');
+        },
+        onSessionEnd: (agentId) => {
+          const agent = this.agents.get(agentId);
+          if (!agent) return;
+          // Dismiss the file so heuristic scanners don't re-adopt it
+          seededMtimes.delete(agent.jsonlFile);
+          dismissedJsonlFiles.set(agent.jsonlFile, Date.now());
+          // If this is a team lead, remove its teammates
+          if (agent.isTeamLead) {
+            this.removeTeammates(agentId);
+          }
+          // External agents: remove immediately (no terminal to keep alive)
+          if (agent.isExternal) {
+            this.unregisterAgentHook(agent);
+            removeAgent(
+              agentId,
+              this.agents,
+              this.fileWatchers,
+              this.pollingTimers,
+              this.waitingTimers,
+              this.permissionTimers,
+              this.jsonlPollTimers,
+              this.persistAgents,
+            );
+            this.webview?.postMessage({ type: 'agentClosed', id: agentId });
+          }
+        },
+      });
+      this.hookEventHandlers.set(provider.id, handler);
+    }
 
     this.pixelAgentsServer = new PixelAgentsServer();
     this.pixelAgentsServer.onHookEvent((providerId, event) => {
-      this.hookEventHandler?.handleEvent(providerId, event as HookEvent);
+      const handler = this.hookEventHandlers.get(providerId);
+      if (!handler) {
+        console.warn(`[Pixel Agents] Hook: no handler for provider ${providerId}`);
+        return;
+      }
+      handler.handleEvent(providerId, event as HookEvent);
     });
 
     this.pixelAgentsServer
@@ -320,12 +329,14 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
    *  when an actual hook event arrives, preserving heuristic fallback for agents
    *  where hooks aren't working (older Claude, hooks not installed, etc.) */
   registerAgentHook(agent: AgentState): void {
-    this.hookEventHandler?.registerAgent(agent.sessionId, agent.id);
+    const pid = agent.providerId ?? 'claude';
+    this.hookEventHandlers.get(pid)?.registerAgent(agent.sessionId, agent.id);
   }
 
   /** Unregister an agent from the hook event handler */
   unregisterAgentHook(agent: AgentState): void {
-    this.hookEventHandler?.unregisterAgent(agent.sessionId);
+    const pid = agent.providerId ?? 'claude';
+    this.hookEventHandlers.get(pid)?.unregisterAgent(agent.sessionId);
   }
 
   resolveWebviewView(webviewView: vscode.WebviewView) {
@@ -930,8 +941,10 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
   dispose() {
     this.pixelAgentsServer?.stop();
     this.pixelAgentsServer = null;
-    this.hookEventHandler?.dispose();
-    this.hookEventHandler = null;
+    for (const handler of this.hookEventHandlers.values()) {
+      handler.dispose();
+    }
+    this.hookEventHandlers.clear();
     this.layoutWatcher?.dispose();
     this.layoutWatcher = null;
     for (const id of [...this.agents.keys()]) {
