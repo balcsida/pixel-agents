@@ -243,6 +243,98 @@ export async function launchNewTerminal(
   jsonlPollTimers.set(id, pollTimer);
 }
 
+/**
+ * Launch a Tabnine terminal. Unlike Claude, Tabnine assigns its own session id,
+ * which we learn from the first SessionStart hook. Agent is created in a pending
+ * state and bound via `bindPendingTabnineAgent` once the hook arrives.
+ */
+export function launchTabnineTerminal(
+  nextAgentIdRef: { current: number },
+  nextTerminalIndexRef: { current: number },
+  agents: Map<number, AgentState>,
+  activeAgentIdRef: { current: number | null },
+  webview: vscode.Webview | undefined,
+  persistAgents: () => void,
+  folderPath?: string,
+): void {
+  const folders = vscode.workspace.workspaceFolders;
+  const cwd = folderPath || folders?.[0]?.uri.fsPath || os.homedir();
+  const isMultiRoot = !!(folders && folders.length > 1);
+  const idx = nextTerminalIndexRef.current++;
+  const terminal = vscode.window.createTerminal({ name: `Tabnine #${idx}`, cwd });
+  terminal.show();
+  terminal.sendText('tabnine');
+
+  const id = nextAgentIdRef.current++;
+  const folderName = isMultiRoot && cwd ? path.basename(cwd) : undefined;
+  const agent: AgentState = {
+    id,
+    sessionId: '', // placeholder; bound via SessionStart hook
+    terminalRef: terminal,
+    isExternal: false,
+    projectDir: cwd,
+    jsonlFile: '', // Tabnine: no transcript
+    fileOffset: 0,
+    lineBuffer: '',
+    activeToolIds: new Set(),
+    activeToolStatuses: new Map(),
+    activeToolNames: new Map(),
+    activeSubagentToolIds: new Map(),
+    activeSubagentToolNames: new Map(),
+    backgroundAgentToolIds: new Set(),
+    isWaiting: false,
+    permissionSent: false,
+    hadToolsInTurn: false,
+    lastDataAt: 0,
+    linesProcessed: 0,
+    seenUnknownRecordTypes: new Set(),
+    folderName,
+    hookDelivered: false,
+    hooksOnly: true,
+    providerId: 'tabnine',
+    pendingCwd: cwd,
+    pendingSince: Date.now(),
+    inputTokens: 0,
+    outputTokens: 0,
+  };
+
+  agents.set(id, agent);
+  activeAgentIdRef.current = id;
+  persistAgents();
+  console.log(`[Pixel Agents] Terminal: Tabnine agent ${id} - launched, awaiting SessionStart`);
+  webview?.postMessage({ type: 'agentCreated', id, folderName });
+}
+
+/**
+ * Bind a pending Tabnine agent to the session id reported by its first SessionStart hook.
+ * Returns the agent id if a pending agent matched the given cwd, or null otherwise.
+ */
+export function bindPendingTabnineAgent(
+  sessionId: string,
+  cwd: string,
+  agents: Map<number, AgentState>,
+  persistAgents: () => void,
+): number | null {
+  let oldest: { id: number; agent: AgentState } | null = null;
+  for (const [id, agent] of agents) {
+    if (agent.providerId !== 'tabnine') continue;
+    if (!agent.pendingCwd) continue;
+    if (path.resolve(agent.pendingCwd).toLowerCase() !== path.resolve(cwd).toLowerCase()) continue;
+    if (!oldest || (agent.pendingSince ?? 0) < (oldest.agent.pendingSince ?? 0)) {
+      oldest = { id, agent };
+    }
+  }
+  if (!oldest) return null;
+  oldest.agent.sessionId = sessionId;
+  oldest.agent.pendingCwd = undefined;
+  oldest.agent.pendingSince = undefined;
+  persistAgents();
+  console.log(
+    `[Pixel Agents] Terminal: Tabnine agent ${oldest.id} - bound to session ${sessionId.slice(0, 8)}...`,
+  );
+  return oldest.id;
+}
+
 export function removeAgent(
   agentId: number,
   agents: Map<number, AgentState>,

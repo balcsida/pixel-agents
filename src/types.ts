@@ -34,6 +34,11 @@ export interface AgentState {
   hooksOnly?: boolean;
   /** Provider that created this agent (defaults to 'claude') */
   providerId?: string;
+  /** Set on Tabnine agents between terminal spawn and first SessionStart hook.
+   *  Matched against the hook payload's `cwd` to bind sessionId. */
+  pendingCwd?: string;
+  /** Timestamp when the terminal was launched (for pending-timeout diagnostics). */
+  pendingSince?: number;
   /** Set when SessionEnd(reason=clear) fires; cleared when SessionStart(source=clear) reassigns */
   pendingClear?: boolean;
   /** Hook-generated tool ID for PreToolUse/PostToolUse correlation */
