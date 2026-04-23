@@ -119,10 +119,22 @@ export async function getPixelAgentsFrame(window: Page): Promise<Frame> {
 }
 
 /**
- * Click "+ Agent" in the webview and wait for the call to be dispatched.
+ * Click "+ Agent" in the webview for the Claude provider.
+ *
+ * When multiple providers are on PATH, clicking "+ Agent" opens a provider
+ * picker dropdown. This helper handles both cases:
+ *   - Single provider: click launches Claude directly.
+ *   - Multiple providers: click opens the picker; "Claude Code" is then selected.
  */
 export async function clickAddAgent(frame: Frame): Promise<void> {
   const btn = frame.locator('button', { hasText: '+ Agent' });
   await expect(btn).toBeVisible({ timeout: WEBVIEW_TIMEOUT_MS });
   await btn.click();
+
+  // If the provider picker dropdown opened, select "Claude Code"
+  const claudeItem = frame.locator('text=Claude Code');
+  const isPickerVisible = await claudeItem.isVisible({ timeout: 1_000 }).catch(() => false);
+  if (isPickerVisible) {
+    await claudeItem.click();
+  }
 }

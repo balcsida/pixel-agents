@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Mock 'tabnine' executable for Pixel Agents e2e tests.
+#
+# Behaviour:
+#   1. Responds to --version with exit 0 so detectAvailableProviders() adds it to the list.
+#   2. Appends an invocation record to $HOME/.tabnine-mock/invocations.log.
+#   3. Reads ~/.pixel-agents/server.json to find the pixel-agents server port + token.
+#   4. POSTs a synthetic SessionStart hook to /api/hooks/tabnine so the extension
+#      adopts the terminal into an agent character.
+#   5. Stays alive for up to 30 s so the VS Code terminal doesn't close.
+set -euo pipefail
+
+# Handle --version probe (used by detectAvailableProviders in PixelAgentsViewProvider.ts)
+for arg in "$@"; do
+  if [ "$arg" = "--version" ]; then
+    echo "tabnine 4.0.0-mock"
+    exit 0
+  fi
+done
+
+LOG_DIR="${HOME}/.tabnine-mock"
+mkdir -p "$LOG_DIR"
+echo "$(date -Iseconds) cwd=$(pwd) args=$*" >> "${LOG_DIR}/invocations.log"
+
+SERVER_JSON="${HOME}/.pixel-agents/server.json"
+if [ -f "$SERVER_JSON" ]; then
+  PORT=$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).port)" "$SERVER_JSON")
+  TOKEN=$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).token)" "$SERVER_JSON")
+  SESSION_ID=$(node -e "console.log(require('crypto').randomUUID())")
+  CWD="$(pwd)"
+  BODY=$(node -e '
+    const body = {
+      session_id: process.argv[1],
+      hook_event_name: "SessionStart",
+      source: "startup",
+      cwd: process.argv[2],
+      timestamp: new Date().toISOString(),
+    };
+    process.stdout.write(JSON.stringify(body));
+  ' "$SESSION_ID" "$CWD")
+  curl -s -X POST "http://127.0.0.1:${PORT}/api/hooks/tabnine" \
+    -H "Authorization: Bearer ${TOKEN}" \
+    -H "Content-Type: application/json" \
+    -d "$BODY" >/dev/null 2>&1 || true
+fi
+
+# Keep the terminal alive
+sleep 30 &
+SLEEP_PID=$!
+
+# Clean exit on SIGTERM/SIGINT.
+trap 'kill $SLEEP_PID 2>/dev/null; exit 0' SIGTERM SIGINT
+
+wait $SLEEP_PID || true
