@@ -1,6 +1,78 @@
 import * as path from 'path';
 
 import { BASH_COMMAND_DISPLAY_MAX_LENGTH } from '../../../constants.js';
+import type { AgentEvent } from '../../../provider.js';
+
+export function normalizeHookEvent(
+  raw: Record<string, unknown>,
+): { sessionId: string; event: AgentEvent } | null {
+  const eventName = raw.hook_event_name;
+  const sessionId = raw.session_id;
+  if (typeof eventName !== 'string' || typeof sessionId !== 'string') return null;
+
+  switch (eventName) {
+    case 'BeforeTool': {
+      const toolName = typeof raw.tool_name === 'string' ? raw.tool_name : '';
+      const toolInput =
+        typeof raw.tool_input === 'object' && raw.tool_input !== null
+          ? (raw.tool_input as Record<string, unknown>)
+          : {};
+      return {
+        sessionId,
+        event: {
+          kind: 'toolStart',
+          toolId: `hook-${Date.now()}`,
+          toolName,
+          input: toolInput,
+        },
+      };
+    }
+
+    case 'AfterTool':
+      return { sessionId, event: { kind: 'toolEnd', toolId: 'current' } };
+
+    case 'BeforeAgent':
+      return { sessionId, event: { kind: 'userTurn' } };
+
+    case 'AfterAgent':
+      return { sessionId, event: { kind: 'turnEnd' } };
+
+    case 'SessionStart':
+      return {
+        sessionId,
+        event: {
+          kind: 'sessionStart',
+          source: typeof raw.source === 'string' ? raw.source : undefined,
+        },
+      };
+
+    case 'SessionEnd':
+      return {
+        sessionId,
+        event: {
+          kind: 'sessionEnd',
+          reason: typeof raw.reason === 'string' ? raw.reason : undefined,
+        },
+      };
+
+    case 'Notification': {
+      const ntype = raw.notification_type;
+      // Tabnine currently emits `permission_prompt` for permission dialogs.
+      // If new permission-related types appear, add them here.
+      if (ntype === 'permission_prompt') {
+        return { sessionId, event: { kind: 'permissionRequest' } };
+      }
+      return null;
+    }
+
+    case 'BeforeModel':
+    case 'AfterModel':
+    case 'BeforeToolSelection':
+    case 'PreCompress':
+    default:
+      return null;
+  }
+}
 
 export function formatToolStatus(toolName: string, input?: unknown): string {
   const inp = (input ?? {}) as Record<string, unknown>;
