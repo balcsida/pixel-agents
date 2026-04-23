@@ -77,6 +77,11 @@ export interface PersistedAgent {
   folderName?: string;
   /** CLI provider that owns this agent. Defaults to 'claude' when missing (old persisted data). */
   providerId?: string;
+  /** Tabnine pending-adoption cwd; restored so the agent can still be bound
+   *  if VS Code restarts before the first SessionStart hook arrives. */
+  pendingCwd?: string;
+  /** Launch timestamp for pending-adoption diagnostics. */
+  pendingSince?: number;
 
   // -- Agent Teams --
   teamName?: string;

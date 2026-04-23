@@ -23,9 +23,16 @@ server/                       — Standalone server (Node.js, no VS Code deps ex
     server.ts                 — HTTP server: hook endpoint, health check, server.json discovery
     hookEventHandler.ts       — Routes hook events to agents, buffers pre-registration events
     constants.ts              — All timing/scanning constants (shared by extension + server)
-    providers/file/
-      claudeHookInstaller.ts  — Install/uninstall hooks in ~/.claude/settings.json
-      hooks/claude-hook.ts    — Hook script: reads stdin, POSTs to server (bundled to CJS by esbuild)
+    providers/
+      hook/
+        claude/
+          claudeHookInstaller.ts  — Install/uninstall hooks in ~/.claude/settings.json
+          hooks/claude-hook.ts    — Hook script: reads stdin, POSTs to server (bundled to CJS by esbuild)
+        tabnine/
+          tabnine.ts              — HookProvider impl (formatToolStatus, normalizeHookEvent, tabnineProvider)
+          tabnineHookInstaller.ts — writes ~/.tabnine/agent/settings.json
+          constants.ts            — Tabnine-specific constants
+          hooks/tabnine-hook.ts   — bundled to dist/hooks/tabnine-hook.js
   __tests__/                  — Vitest test suite
     server.test.ts            — HTTP server lifecycle, auth, hooks, server.json
     hookEventHandler.test.ts  — Event routing, buffering, timer cancellation
@@ -90,7 +97,7 @@ scripts/                      — 7-stage asset extraction pipeline
 
 **Vocabulary**: Terminal = VS Code terminal running Claude. Session = JSONL conversation file. Agent = webview character bound 1:1 to a terminal.
 
-**Extension ↔ Webview**: `postMessage` protocol. Key messages: `openClaude`, `agentCreated/Closed`, `focusAgent`, `agentToolStart/Done/Clear`, `agentStatus`, `existingAgents`, `layoutLoaded`, `furnitureAssetsLoaded`, `floorTilesLoaded`, `wallTilesLoaded`, `saveLayout`, `saveAgentSeats`, `exportLayout`, `importLayout`, `settingsLoaded` (includes `externalAssetDirectories`), `setSoundEnabled`, `addExternalAssetDirectory`, `removeExternalAssetDirectory` (field: `path`), `externalAssetDirectoriesUpdated` (field: `dirs`).
+**Extension ↔ Webview**: `postMessage` protocol. Key messages: `openClaude` (legacy alias, Claude-only launch), `openAgent` (provider-aware launch, fields: `provider`, `folderPath?`, `bypassPermissions?`), `setLastUsedProvider` (field: `provider`), `agentCreated/Closed`, `focusAgent`, `agentToolStart/Done/Clear`, `agentStatus`, `existingAgents`, `layoutLoaded`, `furnitureAssetsLoaded`, `floorTilesLoaded`, `wallTilesLoaded`, `saveLayout`, `saveAgentSeats`, `exportLayout`, `importLayout`, `settingsLoaded` (includes `externalAssetDirectories`, `availableProviders`, `lastUsedProvider`, `tabnineHooksEnabled`), `setSoundEnabled`, `setTabnineHooksEnabled`, `addExternalAssetDirectory`, `removeExternalAssetDirectory` (field: `path`), `externalAssetDirectoriesUpdated` (field: `dirs`).
 
 **One-agent-per-terminal**: Each "+ Agent" click → new terminal (`claude --session-id <uuid>`) → immediate agent creation → 1s poll for `<uuid>.jsonl` → file watching starts.
 
@@ -105,6 +112,8 @@ JSONL transcripts at `~/.claude/projects/<project-hash>/<session-id>.jsonl`. Pro
 **File watching**: Single polling approach (500ms). Partial line buffering for mid-write reads. Tool done messages delayed 300ms to prevent flicker.
 
 **Dual-mode session detection**: Hooks mode (preferred) uses Claude Code Hooks API for instant, reliable detection. Heuristic mode (fallback) uses filesystem polling when hooks are unavailable. The `hookDelivered` flag per agent and `hooksEnabledRef` globally control the switch.
+
+**Tabnine CLI provider**: Second supported provider alongside Claude. Hooks-only detection — no JSONL transcript is written, so all agent state comes exclusively from hook events. Agents start in pending-cwd state between terminal spawn and first `SessionStart` hook; the hook handler matches by `cwd` to bind the `sessionId`. `pendingCwd` and `pendingSince` are persisted in `PersistedAgent` so adoption can still occur after a VS Code restart.
 
 **Hooks mode** (11 events): `SessionStart` (session begin/resume/clear), `SessionEnd` (exit/clear), `Stop` (turn complete), `PermissionRequest`, `Notification` (idle/permission prompt), `UserPromptSubmit` (instant agent spawn confirmation), `PreToolUse` (instant active state), `PostToolUse`, `PostToolUseFailure`, `SubagentStart`, `SubagentStop`. HTTP server (`server/src/server.ts`) receives events via `~/.pixel-agents/hooks/claude-hook.js`. Server discovery via `~/.pixel-agents/server.json` (port + PID + auth token). Multi-window safe. When hooks are active, heuristic scanners (main 1s, external 3s, stale 30s) are skipped entirely.
 

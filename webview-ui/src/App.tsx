@@ -325,8 +325,13 @@ function App() {
 
       <BottomToolbar
         isEditMode={editor.isEditMode}
-        onSelectProvider={(providerId) => {
-          vscode.postMessage({ type: 'openAgent', provider: providerId });
+        onSelectProvider={(providerId, opts) => {
+          vscode.postMessage({
+            type: 'openAgent',
+            provider: providerId,
+            folderPath: opts?.folderPath,
+            bypassPermissions: opts?.bypassPermissions,
+          });
           vscode.postMessage({ type: 'setLastUsedProvider', provider: providerId });
         }}
         onToggleEditMode={editor.handleToggleEditMode}

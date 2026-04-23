@@ -388,6 +388,8 @@ export function persistAgents(
       projectDir: agent.projectDir,
       folderName: agent.folderName,
       providerId: agent.providerId ?? 'claude',
+      pendingCwd: agent.pendingCwd,
+      pendingSince: agent.pendingSince,
       teamName: agent.teamName,
       agentName: agent.agentName,
       isTeamLead: agent.isTeamLead,
@@ -448,7 +450,7 @@ export function restoreAgents(
 
     const agent: AgentState = {
       id: p.id,
-      sessionId: p.sessionId || path.basename(p.jsonlFile, '.jsonl'),
+      sessionId: p.sessionId || (p.jsonlFile ? path.basename(p.jsonlFile, '.jsonl') : ''),
       terminalRef: terminal,
       isExternal,
       projectDir: p.projectDir,
@@ -471,6 +473,8 @@ export function restoreAgents(
       hookDelivered: false,
       providerId: p.providerId ?? 'claude',
       hooksOnly: (p.providerId ?? 'claude') !== 'claude',
+      pendingCwd: p.pendingCwd,
+      pendingSince: p.pendingSince,
       inputTokens: 0,
       outputTokens: 0,
       teamName: p.teamName,
@@ -559,7 +563,7 @@ export function restoreAgents(
     setTimeout(() => {
       for (const id of restoredTerminalIds) {
         const agent = agents.get(id);
-        if (agent && !agent.isExternal && agent.linesProcessed === 0) {
+        if (agent && !agent.isExternal && !agent.hooksOnly && agent.linesProcessed === 0) {
           console.log(
             `[Pixel Agents] Terminal: Agent ${id} - removing restored agent, no data received`,
           );
